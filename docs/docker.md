@@ -57,6 +57,10 @@ docker compose logs -f crosspost
 然后照常装扩展：`chrome://extensions` → 开发者模式 → 加载 `bridge/chrome-proxy-extension`
 （**宿主机**的这个目录）→ 打开 Console 自检页。
 
+> **刚升级过 Docker Desktop？** 大版本升级（尤其引擎把镜像存储换成 containerd）之后，
+> 容器和本地镜像可能整批从 `docker ps -a` / `docker images` 里消失——**那不是数据丢失**，
+> 恢复是一条命令，见 §9。
+>
 > 首次 `up` 可能要几分钟（装子包依赖 runtime / bridge + 构建渲染核心）。
 > `docker compose run --rm crosspost setup` 把这一步显式化，失败时能直接看到原因；
 > 跳过它也行，entrypoint 会在缺依赖时自动补。
@@ -199,6 +203,7 @@ docker compose down -v                                    # 连依赖卷一起�
 
 | 症状                                                                      | 原因 / 修法                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 升级 Docker Desktop 后容器/镜像全没了                                     | 引擎切了镜像存储，旧账本不再被读（数据没丢）：`docker compose up -d --build`，见 §9                                                                                                                                                                                                                                                                                                                                                    |
 | `CROSSPOST_REPO 不是目录`                                                 | 忘了 `export CROSSPOST_REPO="$PWD"`，或仓库没在 compose 的挂载列表里                                                                                                                                                                                                                                                                                                                                                                   |
 | 端口 `address already in use`                                             | 原生桥还在跑（macOS launchd / Linux systemd），或另一个容器占着 9539/9540；先停掉，见 §2 先决条件                                                                                                                                                                                                                                                                                                                                      |
 | 容器起来了但读不到项目/草稿                                               | 挂载路径与宿主**不一致**（绝对路径解析会失效）；核对 `docker compose config` 里的挂载                                                                                                                                                                                                                                                                                                                                                  |
@@ -252,3 +257,51 @@ bridge/install-launchd.sh install 9539    # Linux：bridge/install-systemd.sh in
 - 宿主重启后想让容器自动起来，得让 Docker Desktop 随登录启动
   （Settings → General → _Start Docker Desktop when you sign in_）；
   否则重启后没人 arm 定时器，当天的槽位要等下次启动才补跑（窗口 120 分钟，见 [`scheduling.md`](scheduling.md)）。
+
+## 9. Docker Desktop 换镜像存储之后：容器与镜像「消失」
+
+**症状**：Docker Desktop 升级并重启后，`docker ps -a`、`docker images` 全空，
+`docker compose ls -a` 也不再有项目；但 `docker volume ls` 里
+`crosspost_*` 四个卷还在、`docker network ls` 里 `crosspost_default` 还在，
+`docker system df` 能看到卷仍占着空间。
+
+**这不是数据丢失，是引擎换了记账方式。** 新版 Docker Desktop 的引擎用 containerd
+镜像存储，旧经典存储里的容器与镜像不再出现在任何命令输出里（文件都还在磁盘上）。从这几处能确认：
+
+- VM 内 `/run/config/docker/daemon.json` 里有 `"features": {"containerd-snapshotter": true}`，
+  `docker info` 的 `DriverStatus` 是 `driver-type io.containerd.snapshotter.v1`。
+- 旧经典存储仍在：`/var/lib/docker/image/overlay2`（含 `crosspost-runtime:local` 的 tag 记录）、
+  `/var/lib/docker/overlay2`、`/var/lib/docker/containers/<id>`（旧容器记录**没有** `Snapshotter` 字段）。
+- 旧容器是被 Desktop 重启引擎时停掉的，不是自己崩的：宿主日志
+  `~/Library/Containers/com.docker.docker/Data/log/host/com.docker.backend.log` 里
+  `applying core update: …` 与它的 `FinishedAt` 落在同一分钟。
+- **卷和网络不归镜像存储管**（在 `/var/lib/docker/volumes`、`network`），所以一个字没丢：
+  草稿、`.local/`、`config.json` 在同路径挂载里，依赖树在命名卷里。
+
+**修法：重建镜像 + 重建容器，一条命令。**
+
+```bash
+cd <仓库根>
+export CROSSPOST_REPO="$PWD" HOME="$HOME"   # 漏了会直接报 CROSSPOST_REPO 缺失
+docker compose up -d --build                # 镜像没了会重建；容器按定义重建，命名卷原样复用
+curl -fsS http://127.0.0.1:9540/ >/dev/null && echo "Console OK"
+docker compose exec crosspost crosspost doctor           # 期望 0 失败
+docker compose exec crosspost crosspost scheduler-cli status   # 锁应显示「bridge @ <容器短 id> 持有」
+```
+
+`--build` 不能省：`crosspost-runtime:local` 也只在旧存储里，新引擎看不见它，不重建会卡在
+`image not found`。首次重建要拉基础镜像并装镜像内的 `lark-cli`（几分钟）。
+
+三条纪律：
+
+- **别在这时 `docker compose down -v`**：它删的是依赖卷（可再生的那部分），既找不回镜像，
+  又要白等一次装依赖。
+- **别为回滚折腾**：旧存储确实还在，理论上把引擎切回经典存储能让旧记录重新可见；那是改引擎侧
+  配置并重启，而旧容器停机在升级那一刻、容器里**没有任何状态**——重建一个等价且更干净。
+  旧存储那部分引擎已不再引用，会白占磁盘；要回收只能在 Docker Desktop 里做清理（那会把卷也一起清，
+  先备份），别去手删 VM 里的目录。
+- **同一台机器上其它 compose 项目一样中招**（它们的容器也在旧存储里）：各自 `up -d --build` 即可，
+  卷都在。
+
+升级期间停机的槽位不用手工补：容器一起来，内置定时器会按**补跑窗口（120 分钟）**判断要不要补跑；
+`doctor` 的「定时调度」那行会打出槽位数与持有者。
