@@ -10,6 +10,10 @@ import { runtime, getAdapter, prefilterAuthed } from './platforms.mjs'
 import { CHECK_ONLY_PLATFORMS } from '../platform-ids.mjs'
 import { makeWechatOfficialAdapter } from './wechat.mjs'
 import {
+  applyWechatDraftSettings,
+  normalizeWechatDraftSettings,
+} from '../wechat-draft-settings.mjs'
+import {
   scanAndList,
   getRecord,
   listRecords,
@@ -97,7 +101,9 @@ export async function syncArticle(req) {
   }
   // 并发数：req.concurrency > config.json > 默认 3
   let concurrency = 3
-  const cfgConcurrency = readConfig().concurrency // 2026-08-28：缓存读取
+  const runtimeConfig = readConfig() // 2026-08-28：缓存读取
+  const cfgConcurrency = runtimeConfig.concurrency
+  const platformOptionsById = runtimeConfig.platformOptions || {}
   if (cfgConcurrency) concurrency = Number(cfgConcurrency) || 3
   if (req.concurrency) concurrency = Number(req.concurrency) || concurrency
   concurrency = Math.max(1, Math.min(concurrency, 10))
@@ -125,7 +131,10 @@ export async function syncArticle(req) {
           useHtml && normalized.html
             ? { ...normalized, html: preprocessHtml(normalized.html) }
             : normalized
-        const r = await adapter.publish(payload, { draftOnly: true })
+        const r = await adapter.publish(payload, {
+          draftOnly: true,
+          platformOptions: platformOptionsById[id],
+        })
         results[idx] = {
           platform: id,
           success: !!r.success,
@@ -508,6 +517,7 @@ async function runWechatChannel({
   title,
   file,
   now,
+  weixinSettings,
 }) {
   try {
     await adapter.init(runtime)
@@ -547,9 +557,36 @@ async function runWechatChannel({
     }
     const thumbMediaId = cover ? await adapter.uploadThumb(cover) : null
     if (coverEnabled && !thumbMediaId) throw new Error('封面缩略图上传失败')
-    const result = await adapter.createDraft({ title, html: r.html, thumbMediaId })
+    const result = await adapter.createDraft({
+      title,
+      html: r.html,
+      thumbMediaId,
+      ...(weixinSettings?.author ? { author: weixinSettings.author } : {}),
+    })
+    let warning = null
+    if (weixinSettings) {
+      try {
+        await applyWechatDraftSettings(runtime, {
+          title,
+          html: r.html,
+          author: weixinSettings.author,
+          digest: '',
+          contentSourceUrl: '',
+          original: weixinSettings.original,
+          fastReprint: weixinSettings.fastReprint,
+          claimSource: weixinSettings.claimSource,
+        })
+      } catch (error) {
+        warning = String((error && error.message) || error)
+      }
+    }
     return {
-      wechat: { status: 'ok', mediaId: result.media_id, at: now },
+      wechat: {
+        status: 'ok',
+        mediaId: result.media_id,
+        at: now,
+        ...(warning ? { warning } : {}),
+      },
       wechatHtml: r.html,
       ...(styleRetried ? { styleRetried, styleRetriedFrom: style } : {}),
     }
@@ -850,6 +887,7 @@ export async function runPublishArticle(req) {
         title,
         file,
         now,
+        weixinSettings: normalizeWechatDraftSettings(cfgAll.platformOptions?.weixin),
       })
       summary.wechat = w.wechat
       wechatHtml = w.wechatHtml
@@ -887,6 +925,7 @@ export async function runPublishArticle(req) {
         status: r.success ? 'ok' : 'fail',
         postUrl: r.postUrl || null,
         error: r.error || null,
+        message: r.message || null,
         at: now,
       }
       if (r.success) okList.push(id)

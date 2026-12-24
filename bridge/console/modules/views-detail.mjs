@@ -414,14 +414,17 @@ function renderRecordGrid(rec) {
       ? ` <a href="https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=10&appmsgid=${encodeURIComponent(w.mediaId)}&token=&lang=zh_CN" target="_blank" rel="noopener">↗ 打开草稿</a>`
       : ''
     items.push(
-      `<div class="rg-item"><span class="k">微信草稿</span><div class="v ${w.status === 'ok' ? '' : 'err'}">${w.status === 'ok' ? '✓ 已存草稿' : '✕ ' + escapeHtml(w.error || '失败')}${w.mediaId ? '<br><code style="font-size:11px">' + escapeHtml(w.mediaId) + '</code>' + openLink : ''}</div></div>`,
+      `<div class="rg-item"><span class="k">微信草稿</span><div class="v ${w.status === 'ok' ? '' : 'err'}">${w.status === 'ok' ? '✓ 已存草稿' : '✕ ' + escapeHtml(w.error || '失败')}${w.mediaId ? '<br><code style="font-size:11px">' + escapeHtml(w.mediaId) + '</code>' + openLink : ''}${w.warning ? `<br><span style="color:var(--partial)">⚠ ${escapeHtml(w.warning)}</span>` : ''}</div></div>`,
     )
   }
   const pf = rec.platforms || {}
   const okN = Object.values(pf).filter((p) => p.status === 'ok').length
   const failN = Object.values(pf).filter((p) => p.status === 'fail').length
+  const notes = Object.entries(pf)
+    .filter(([, p]) => p && p.message)
+    .map(([id, p]) => `${id}: ${p.message}`)
   items.push(
-    `<div class="rg-item"><span class="k">平台推送</span><div class="v">${okN} 成功 / ${failN} 失败 / ${Object.keys(pf).length} 共推</div></div>`,
+    `<div class="rg-item"><span class="k">平台推送</span><div class="v">${okN} 成功 / ${failN} 失败 / ${Object.keys(pf).length} 共推${notes.length ? `<br><span style="color:var(--partial)">${escapeHtml(notes.join('；'))}</span>` : ''}</div></div>`,
   )
   if (rec.notify && rec.notify.status) {
     const n = rec.notify

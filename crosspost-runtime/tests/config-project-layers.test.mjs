@@ -175,6 +175,33 @@ test('项目覆盖层生效：项目级键被覆盖，引擎级键纹丝不动�
   }
 })
 
+test('platformOptions 是项目级键：分类为 project 且项目覆盖层生效', () => {
+  const b = makeBox()
+  try {
+    const opts = { smzdm: { topics: ['AI'], interestRelated: false, aiGenerated: true } }
+    const out = runInChild(
+      b,
+      `
+      import { classifyKey } from ${MODS.layers}
+      import { writeProjectConfig } from ${MODS.layers}
+      import { readConfig } from ${MODS.cache}
+      import { withProject } from ${MODS.ctx}
+      writeProjectConfig('pa', { platformOptions: ${JSON.stringify(opts)} })
+      process.stdout.write(JSON.stringify({
+        key: classifyKey('platformOptions'),
+        pa: withProject('pa', () => readConfig().platformOptions),
+        pb: withProject('pb', () => readConfig().platformOptions),
+      }))
+      `,
+    )
+    assert.equal(out.key, 'project')
+    assert.deepEqual(out.pa, opts)
+    assert.equal(out.pb, undefined)
+  } finally {
+    fs.rmSync(b.root, { recursive: true, force: true })
+  }
+})
+
 test('两个项目的覆盖层互不影响', () => {
   const b = makeBox()
   try {

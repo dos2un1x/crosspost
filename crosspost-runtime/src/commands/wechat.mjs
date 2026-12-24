@@ -10,6 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { WeixinOfficialAdapter } from '@crosspost/core/adapters'
 import { renderMarkdownAsync, generateCover } from '@crosspost/core'
 import { runtime } from './platforms.mjs'
+import { readConfig } from '../config-cache.mjs'
+import {
+  applyWechatDraftSettings,
+  normalizeWechatDraftSettings,
+} from '../wechat-draft-settings.mjs'
 
 // 源码：https://github.com/dos2un1x/crosspost（作者 dos2un1x）
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -85,20 +90,40 @@ export function wechatDraft(req) {
       return { error: '封面生成失败，且未提供 thumb' }
     }
     const thumbMediaId = await adapter.uploadThumb(cover)
+    const weixinSettings = normalizeWechatDraftSettings(readConfig()?.platformOptions?.weixin)
+    const author = article.author || weixinSettings?.author || ''
     const result = await adapter.createDraft({
       title: article.title,
       html: r.html,
       thumbMediaId,
-      author: article.author,
+      author: author || undefined,
       digest: article.digest,
       contentSourceUrl: article.sourceUrl,
     })
+    let warning = null
+    if (weixinSettings) {
+      try {
+        await applyWechatDraftSettings(runtime, {
+          title: article.title,
+          html: r.html,
+          author,
+          digest: article.digest ?? '',
+          contentSourceUrl: article.sourceUrl,
+          original: weixinSettings.original,
+          fastReprint: weixinSettings.fastReprint,
+          claimSource: weixinSettings.claimSource,
+        })
+      } catch (error) {
+        warning = String((error && error.message) || error)
+      }
+    }
     return {
       ok: true,
       style,
       mediaId: result.media_id,
       images: r.images ? { handled: r.images.handled, failed: r.images.failed } : null,
       draftUrl: `https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=10&appmsgid=${result.media_id}&token=&lang=zh_CN`,
+      ...(warning ? { warning } : {}),
     }
   })()
 }

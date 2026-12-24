@@ -89,6 +89,7 @@ export function defaultConfig() {
     notify: { enabled: false, channel: 'webhook', webhookUrl: '', webhookType: 'raw' },
     styles: { disabled: [] },
     coverSettings: { defaultTemplate: 'cyber', coverEnabled: true },
+    platformOptions: {},
     adapters: { backfillFromRunLogs: { enabled: false } },
   }
 }

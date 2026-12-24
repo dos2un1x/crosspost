@@ -41,6 +41,7 @@ export const PROJECT_KEYS = new Set([
   'schedule', // 槽位开关（门禁；'slots' 里也带 enabled，写时两者同步）
   'slots', // **动态槽位定义**（v2.84）：[{id,name,time,enabled}] —— id/名称/时间都可改
   'platforms', // 推哪些平台（platforms.default）
+  'platformOptions', // 平台专属发布默认值（如 smzdm 默认话题/创作声明）
   'notify', // 通知发到哪（飞书群/开关）
   'scoring', // 评分阈值与投资信号
   'aiDetect', // AI 检测门禁（口径/阈值/重写轮数）——与 scoring 同类：写作质量政策，每个项目可以不一样。

@@ -258,9 +258,10 @@ function renderMatrix(platforms, status) {
       if (!p) return '' // 该平台无记录（明细不完整的文章），不渲染
       const cls = p.status === 'ok' ? 'ok' : p.status === 'fail' ? 'fail' : 'skip'
       const name = PLATFORM_NAMES[id] || id
+      const note = p.message ? ` · ${escapeHtml(String(p.message).slice(0, 60))}` : ''
       const tip =
         p.status === 'ok'
-          ? `<b>${name}</b> ✓ 成功${p.postUrl ? ' · 草稿链接' : ''}`
+          ? `<b>${name}</b> ✓ 成功${p.postUrl ? ' · 草稿链接' : ''}${note}`
           : p.status === 'fail'
             ? `<b>${name}</b> ✕ ${escapeHtml((p.error || '失败').slice(0, 60))}`
             : `<b>${name}</b> — 未推`
