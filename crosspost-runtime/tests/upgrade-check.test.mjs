@@ -343,7 +343,7 @@ test('行对齐：上游基线多出一行 → 点名提醒，但只是提醒（
 })
 
 test('行对齐：一致（含记录在案的有意偏离）时给 ✔，不制造噪音', () => {
-  // 上游有 schedule/market、本预设保留 ralph：两者都在允许清单里，必须判"一致"。
+  // 上游有 schedule/market、本预设有意不跟：两者都在允许清单里，必须判"一致"。
   const upstream = [
     '- insert:',
     '    - id: preset-cordis',
@@ -362,7 +362,6 @@ test('行对齐：一致（含记录在案的有意偏离）时给 ✔，不制�
     '      config:',
     '        plugins:',
     "          - { id: persona, name: '@deepseek-ai/dsh-persona' }",
-    "          - { id: ralph, name: '@deepseek-ai/dsh-tool-ralph' }",
     '',
   ].join('\n')
   const bin = makeFakeDeploy('d2-deploy-ok', upstream)
@@ -380,7 +379,7 @@ test('行对齐：一致（含记录在案的有意偏离）时给 ✔，不制�
   assert.match(sec, /一致/, `一致时应明说"一致"：\n${sec}`)
   assert.doesNotMatch(
     sec,
-    /dsh-tool-schedule|dsh-plugin-market|dsh-tool-ralph/,
+    /dsh-tool-schedule|dsh-plugin-market/,
     `允许清单里的偏离不得出现在告警里：\n${sec}`,
   )
 })

@@ -288,7 +288,8 @@ node -e "console.log(require('fs').realpathSync('node_modules/preset-crosspost')
 
 **升级后**（这是本节的真正用途）：跑 `bash preset/upgrade-check.sh`。它的第 3b 节会逐个按
 模块解析预设里的 `@deepseek-ai/*` 名——**包改名/被删时那一行会静默消失**，这是唯一能自动发现的地方
-被改名或删除的包（例如 `dsh-workflow-worker-thread` 已被 `dsh-workflow-ptc` 取代）只能靠它发现。
+被改名或删除的包只能靠它发现（例如 `dsh-workflow-worker-thread` 先是改名成 `dsh-workflow-ptc`，
+0.3.0-rc.3 又把 workflow / Ralph 整包删除——这两次都是它先抓到的）。
 
 **升级后新会话直接建不出来**（症状：新会话绑定失败）：报
 

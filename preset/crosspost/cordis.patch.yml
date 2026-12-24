@@ -30,7 +30,7 @@
 #
 # 安装方式见 README（`link:` 符号链，仓库即源，改代码免重装）。
 #
-# 行清单以 0.2.2-rc.1 的 `cordis` 预设为基线（`packages/bundle/web-app/presets/cordis.patch.yml`），
+# 行清单以 0.3.0-rc.4 的 `cordis` 预设为基线（`packages/bundle/web-app/presets/cordis.patch.yml`），
 # **有意偏离**见下方「与上游基线的差异」一节——别把"和上游不一致"当成漏改。
 # 历次升级迁移：
 #   0.2.0-rc.2：`dsh-workflow-worker-thread` → `dsh-workflow-ptc`；
@@ -41,6 +41,12 @@
 #   0.2.2-rc.1（2026-11-11 核对）：补 `time-context`——上游自 0.2.1 起就带着它，本预设
 #               此前一直漏（模型看不到"当前时间/时区"，只能自己跑 date）。上游新增的
 #               `tool-schedule` / `tool-plugin-market` 两行**有意不跟**（理由见差异一节）。
+#   0.3.0-rc.3（2026-12-21 修复）：上游 #10511 把 workflow / Ralph 整包删除
+#               （迁移说明：docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal/）。
+#               删掉 `workflow-ptc`、`tool-workflow`、`tool-ralph` 三行，并拆掉只为
+#               `workflowEngine` 隔离而存在的 `delegation` 组（子行提升回顶层，与上游
+#               cordis 基线同形）。残留任一行都会让新会话报：
+#                 agent-preset/invalid: workflow-ptc (@deepseek-ai/dsh-workflow-ptc): never started
 # **每次 DSH 升级后先跑 `preset/upgrade-check.sh`**——它会逐条断言这里的每个包名在当前
 # 部署里可达（第 3b 节）；本次 `never started` 就属于"包名解析不到"这一类。
 #
@@ -53,8 +59,8 @@
 #   插件市场入口，与本预设（发布流水线）无关；`tool-plugin-manager` 已按 profileContext
 #   门控保留，需要装包时用它。
 # `tool-web.fetch: false`：本预设不带 `web_fetch`，是既有行为（上游默认 true）。
-# `tool-ralph` 保持启用：上游 0.2.2 起已把 ralph 移出官方预设（改由 `ralph-bundle`
-#   按需装载），本机继续用它，所以这一行留着并保持 enabled。
+# 不再有 `tool-ralph` / `workflow-ptc` / `tool-workflow`：0.3.0-rc.3 起上游已整包删除
+#   这几个包与对应工具，任何预设都无法再提供它们（见上方迁移）。
 # 这份清单不是文档摆设：`preset/upgrade-check.sh` 第 3c 节会把本文件的行与上游
 # cordis 基线对差，`DELIBERATE_MISSING` / `DELIBERATE_EXTRA` 就是下面这几条。
 # 增删偏离时**两处一起改**，否则下次升级自检会报一条没人处理的提醒。
@@ -194,87 +200,61 @@
                   headChars: 4096
                   tailChars: 1024
 
-          # ── delegation and workflows ────────────────────────────────────────────
+          # ── delegation ──────────────────────────────────────────────────────────
           # `subagents` 注册表与 spawn/fork 后端在 HOST 组合里（注册表是进程单例，api-proxy
           # 要把它跨会话暴露给浏览器；provider 名只能注册一次）。本预设只贡献委派 TOOL，
           # 它们解析那个 host 注册表。
           #
-          # `workflows` 不同——agent 之外没人读它——所以触达它的行在这里共享一个 entry-local
-          # realm；留在外面的消费者会解析到一个本预设没有填充的 host 注册表。
-          #
           # `tool-subagent-report` 与注册表同理属 host 面：它在那个单例上注册 CONTINUABLE
           # SETUP 而非本 agent 调用的工具，setup 列表不感知 scope——每挂载一份预设就让每个
           # 子 agent 重复注册一次 `report`，第二次会抛。
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          #
+          # 0.3.0-rc.3 起 workflow / Ralph 整包删除（上游 #10511），原先只为隔离
+          # `workflowEngine` 而存在的 `delegation` 组随之拆掉，委派行直接放回顶层，
+          # 与上游 cordis 基线同形。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            # 2026-11-02（DSH 0.2.2-alpha.2）：`list_agents` 已并入这个主入口
+            # （`registerListAgents`），独立的 `/list-agents` 子路径导出被删除。
+            # 再单列一行 `tool-subagent-list-agents` 会让整份预设挂载失败，
+            # 新建会话时报：
+            #   agent-preset/invalid: tool-subagent-list-agents
+            #   (@deepseek-ai/dsh-tool-subagent-control/list-agents): never started
+            # 上游迁移说明：docs/upgrade-guide/v0.2.1-rc.1/subagent-control-tools/
+
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                # 2026-11-02（DSH 0.2.2-alpha.2）：`list_agents` 已并入这个主入口
-                # （`registerListAgents`），独立的 `/list-agents` 子路径导出被删除。
-                # 再单列一行 `tool-subagent-list-agents` 会让整份预设挂载失败，
-                # 新建会话时报：
-                #   agent-preset/invalid: tool-subagent-list-agents
-                #   (@deepseek-ai/dsh-tool-subagent-control/list-agents): never started
-                # 上游迁移说明：docs/upgrade-guide/v0.2.1-rc.1/subagent-control-tools/
+              provider: spawn
+              toolName: subagent
+              # 0.2.1-rc.1 起：modelSelectionSettings → modelSelection；
+              # list_subagent_models 改由 modelDiscovery 控制（旧版随前者自动注册）。
+              modelSelection: true
+              modelDiscovery: true
 
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  # 0.2.1-rc.1 起：modelSelectionSettings → modelSelection；
-                  # list_subagent_models 改由 modelDiscovery 控制（旧版随前者自动注册）。
-                  modelSelection: true
-                  modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
 
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
+          # 产品级 provider 是 host 面单例。复制本预设、把某个普通工具行的 `disabled`
+          # 去掉即可只对由副本组成的 agent 暴露该产品。
+          - id: tool-subagent-codex
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+            config:
+              provider: codex
+              toolName: subagent_codex
+              maxDepth: provider-managed
 
-              # 产品级 provider 是 host 面单例。复制本预设、把某个普通工具行的 `disabled`
-              # 去掉即可只对由副本组成的 agent 暴露该产品。
-              - id: tool-subagent-codex
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: codex
-                  toolName: subagent_codex
-                  maxDepth: provider-managed
-
-              - id: tool-subagent-claude-code
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: claude-code
-                  toolName: subagent_claude_code
-                  maxDepth: provider-managed
-
-              # 2026-10-03：`@deepseek-ai/dsh-workflow-worker-thread` 在 0.2.0-rc.2 已不存在，
-              # 由 `@deepseek-ai/dsh-workflow-ptc` 取代（workflows 与 PTC 共用同一个沙箱 Node
-              # 执行引擎；`provider` 默认就是 `spawn`）。包名不改的话这一行会在激活时报错。
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-
-              # 与上游不同：0.2.2 起官方四个预设都**不再包含** ralph（已移到可选的
-              # `ralph-bundle`，见 `packages/experimental/ralph-bundle`）。这里保持启用以
-              # 延续本机既有行为；ralph 走 PTC 引擎（host `ptc-runtime` 行），改回关闭只需
-              # 加一行 `disabled: true`。
-              - id: tool-ralph
-                name: '@deepseek-ai/dsh-tool-ralph'
-                config:
-                  subagentProvider: spawn
-                  maxRounds: 64
+          - id: tool-subagent-claude-code
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+            config:
+              provider: claude-code
+              toolName: subagent_claude_code
+              maxDepth: provider-managed
 
           # ── remaining model-facing rows ─────────────────────────────────────────
           - id: tool-ask-user

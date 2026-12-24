@@ -120,7 +120,8 @@ node -e "console.log(require('fs').realpathSync('node_modules/preset-crosspost')
 - `crosspost-runtime/tests/deployment-consistency.test.mjs` —— 断言安装条目**是软链且指回本仓库**
   （副本安装时退化为逐字哈希比对），外加"载体形状"契约（不许再出现旧载体文件、bundle 三件套齐备）。
 - `preset/upgrade-check.sh` —— 升级后的一键自检；**第 3b 节**逐个按模块解析声明行里的 `@deepseek-ai/*` 名
-  （`dsh-workflow-worker-thread` → `dsh-workflow-ptc` 那次改名就是它抓到的）。
+  （`dsh-workflow-worker-thread` → `dsh-workflow-ptc` 那次改名、以及 0.3.0-rc.3 把 workflow /
+  Ralph 整包删除，都是它抓到的）。
 - `npm run doctor` —— `preset-bundle` / `preset-installed` 两条给"文件在 ≠ 能用"的结论。
 
 ## 一条写作流水线怎么用它

@@ -624,7 +624,8 @@ JS
       else
         hint "查新名：ls $DEPLOY/node_modules/@deepseek-ai | grep <关键字>"
       fi
-      hint "本次实证：@deepseek-ai/dsh-workflow-worker-thread → @deepseek-ai/dsh-workflow-ptc"
+      hint "本次实证：@deepseek-ai/dsh-workflow-worker-thread → @deepseek-ai/dsh-workflow-ptc；0.3.0-rc.3 又把 workflow / ralph 整包删了"
+      hint "  0.3.0 迁移说明：docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal/（删行，没有替代包）"
       hint "本地插件行必须写成**包名 + 子路径**（如 preset-crosspost/plugins/crosspost.js）："
       hint "  相对名 ./plugins/… 按 config 目录（profile 目录）解析，找不到文件 → 新会话 never started"
     fi
@@ -676,7 +677,8 @@ else
   fi
   # 有意偏离：上游有而本预设不跟 / 本预设多出来。与预设文件头那一节同步。
   DELIBERATE_MISSING="@deepseek-ai/dsh-tool-schedule @deepseek-ai/dsh-plugin-market/tools"
-  DELIBERATE_EXTRA="@deepseek-ai/dsh-tool-ralph"
+  # 0.3.0-rc.3 起 workflow / Ralph 整包删除；本预设不再有上游之外的行。
+  DELIBERATE_EXTRA=""
   is_allowed() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac }
   missing_rows=""; missing_n=0
   extra_rows=""; extra_n=0
@@ -697,7 +699,7 @@ else
     done < <(comm -13 <(printf '%s\n' "$UP_NAMES") <(printf '%s\n' "$LOCAL_NAMES"))
 
     if [ "$missing_n" -eq 0 ] && [ "$extra_n" -eq 0 ]; then
-      ok "行清单与上游 cordis 基线一致（允许的有意偏离：schedule/market 未跟、ralph 保留）"
+      ok "行清单与上游 cordis 基线一致（允许的有意偏离：schedule/market 未跟）"
       hint "基线文件：$UPSTREAM_PRESET"
     else
       if [ "$missing_n" -gt 0 ]; then
