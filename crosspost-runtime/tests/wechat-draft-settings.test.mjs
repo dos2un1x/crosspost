@@ -120,15 +120,41 @@ test('normalizeWechatDraftSettings：缺省/畸形返回 null，合法配置规�
       original: true,
       fastReprint: true,
       claimSource: 'ai',
+      adAutoInsert: true,
+      adKeyword: true,
+      adComment: true,
     }),
-    { author: 'dos2unix', original: true, fastReprint: true, claimSource: 'ai' },
+    {
+      author: 'dos2unix',
+      original: true,
+      fastReprint: true,
+      claimSource: 'ai',
+      adAutoInsert: true,
+      adKeyword: true,
+      adComment: true,
+    },
   )
   assert.deepEqual(normalizeWechatDraftSettings({ original: false, claimSource: 'other' }), {
     author: '',
     original: false,
     fastReprint: false,
     claimSource: '',
+    adAutoInsert: false,
+    adKeyword: false,
+    adComment: true,
   })
+  assert.deepEqual(
+    normalizeWechatDraftSettings({ adAutoInsert: 'yes', adKeyword: 1, adComment: false }),
+    {
+      author: '',
+      original: false,
+      fastReprint: false,
+      claimSource: '',
+      adAutoInsert: false,
+      adKeyword: false,
+      adComment: false,
+    },
+  )
 })
 
 test('applyWechatDraftSettings：按标题取最新草稿并写入声明/空摘要/封面字段', async () => {
@@ -176,6 +202,58 @@ test('applyWechatDraftSettings：按标题取最新草稿并写入声明/空摘�
   assert.equal(params.get('crop_list0'), '{"crop_list":[],"crop_list_percent":[]}')
   assert.equal(params.get('need_open_comment0'), '1')
   assert.equal(params.get('only_fans_can_comment0'), '0')
+})
+
+test('applyWechatDraftSettings：写入广告设置（智能插入/关键词/留言区）', async () => {
+  const h = makeRuntime()
+  await applyWechatDraftSettings(h.runtime, {
+    title: '测试文章',
+    html: '<p>正文</p>',
+    author: 'dos2unix',
+    original: true,
+    fastReprint: true,
+    claimSource: 'ai',
+    adAutoInsert: true,
+    adKeyword: true,
+    adComment: true,
+  })
+  const { params } = updateForm(h.calls)
+  assert.equal(params.get('insert_ad_mode0'), '2')
+  assert.equal(params.get('open_keyword_ad0'), '1')
+  assert.equal(params.get('open_comment_ad0'), '1')
+})
+
+test('applyWechatDraftSettings：广告设置缺省保持现状，显式关闭写入对应取值', async () => {
+  const defaults = makeRuntime()
+  await applyWechatDraftSettings(defaults.runtime, {
+    title: '测试文章',
+    html: '<p>正文</p>',
+    author: 'dos2unix',
+    original: true,
+    fastReprint: true,
+    claimSource: 'ai',
+  })
+  const defaultParams = updateForm(defaults.calls).params
+  assert.equal(defaultParams.get('insert_ad_mode0'), '0')
+  assert.equal(defaultParams.get('open_keyword_ad0'), '0')
+  assert.equal(defaultParams.get('open_comment_ad0'), '1')
+
+  const off = makeRuntime()
+  await applyWechatDraftSettings(off.runtime, {
+    title: '测试文章',
+    html: '<p>正文</p>',
+    author: 'dos2unix',
+    original: true,
+    fastReprint: true,
+    claimSource: 'ai',
+    adAutoInsert: false,
+    adKeyword: false,
+    adComment: false,
+  })
+  const offParams = updateForm(off.calls).params
+  assert.equal(offParams.get('insert_ad_mode0'), '0')
+  assert.equal(offParams.get('open_keyword_ad0'), '0')
+  assert.equal(offParams.get('open_comment_ad0'), '2')
 })
 
 test('applyWechatDraftSettings：original=false 不声明原创，fastReprint 不生效', async () => {
@@ -358,6 +436,28 @@ test('wechatDraft：请求 author 优先并同时传给官方建稿与网页补�
     const { params } = updateForm(fake.calls)
     assert.equal(params.get('author0'), 'RequestAuthor')
   }
+})
+
+test('wechatDraft：把平台配置里的广告设置传给网页补设', async () => {
+  const fake = makeRuntime()
+  const { result } = await runWechatDraftWithFetch(
+    { title: '测试文章', markdown: '正文', thumb: '/tmp/cover.png' },
+    fake.runtime,
+    {
+      author: 'dos2unix',
+      original: true,
+      fastReprint: true,
+      claimSource: 'ai',
+      adAutoInsert: true,
+      adKeyword: true,
+      adComment: true,
+    },
+  )
+  assert.equal(result.ok, true, JSON.stringify(result))
+  const { params } = updateForm(fake.calls)
+  assert.equal(params.get('insert_ad_mode0'), '2')
+  assert.equal(params.get('open_keyword_ad0'), '1')
+  assert.equal(params.get('open_comment_ad0'), '1')
 })
 
 test('wechatDraft：补设失败时草稿仍成功并返回 warning', async () => {

@@ -1,10 +1,11 @@
 /**
  * 公众号草稿字段补设（网页后台通道）
  *
- * 官方 API `draft/add` 不支持原创声明/创作来源，且摘要为空时平台会自动抓正文开头。
- * 这里在官方 API 建好草稿后，用已登录的 mp.weixin.qq.com 网页会话补一次保存：
- * 按标题找到刚建的草稿（网页草稿列表接口给 app_id/data_seq/封面字段），再 POST
- * `/cgi-bin/operate_appmsg?sub=update&type=77`，写入原创、快捷转载、作者、创作来源与空摘要。
+ * 官方 API `draft/add` 不支持原创声明/创作来源，且摘要为空时平台会自动抓正文开头，
+ * 也没有文中广告/关键词广告/留言区广告的设置。这里在官方 API 建好草稿后，用已登录的
+ * mp.weixin.qq.com 网页会话补一次保存：按标题找到刚建的草稿（网页草稿列表接口给
+ * app_id/data_seq/封面字段），再 POST `/cgi-bin/operate_appmsg?sub=update&type=77`，
+ * 写入原创、快捷转载、作者、创作来源、空摘要与广告设置。
  *
  * 补设必须带上原草稿的正文与封面字段，否则网页保存会把封面/正文清掉。
  */
@@ -22,8 +23,10 @@ const CLAIM_SOURCE_TYPES = { ai: 1 }
 
 /**
  * 规范化 `platformOptions.weixin`：缺省/畸形返回 null；否则返回统一形状。
+ * 广告字段缺省时保持平台现状（不开启智能插入/关键词广告，展示留言区广告）。
  * @param {unknown} raw
- * @returns {{author:string, original:boolean, fastReprint:boolean, claimSource:string} | null}
+ * @returns {{author:string, original:boolean, fastReprint:boolean, claimSource:string,
+ *   adAutoInsert:boolean, adKeyword:boolean, adComment:boolean} | null}
  */
 export function normalizeWechatDraftSettings(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
@@ -37,7 +40,10 @@ export function normalizeWechatDraftSettings(raw) {
     Object.prototype.hasOwnProperty.call(CLAIM_SOURCE_TYPES, record.claimSource.trim())
       ? record.claimSource.trim()
       : ''
-  return { author, original, fastReprint, claimSource }
+  const adAutoInsert = record.adAutoInsert === true
+  const adKeyword = record.adKeyword === true
+  const adComment = record.adComment !== false
+  return { author, original, fastReprint, claimSource, adAutoInsert, adKeyword, adComment }
 }
 
 function describeError(error) {
@@ -144,7 +150,8 @@ function coverField(value) {
  *
  * @param {{ fetch: (url: string, init?: RequestInit) => Promise<Response> }} runtime
  * @param {{ title: string, html: string, author?: string, digest?: string,
- *   contentSourceUrl?: string, original?: boolean, fastReprint?: boolean, claimSource?: string }} options
+ *   contentSourceUrl?: string, original?: boolean, fastReprint?: boolean, claimSource?: string,
+ *   adAutoInsert?: boolean, adKeyword?: boolean, adComment?: boolean }} options
  * @returns {Promise<{appId: string, dataSeq: string}>}
  */
 export async function applyWechatDraftSettings(runtime, options) {
@@ -182,6 +189,12 @@ export async function applyWechatDraftSettings(runtime, options) {
     set('need_open_comment0', '1')
     set('only_fans_can_comment0', '0')
     set('show_cover_pic0', article.show_cover_pic ?? 0)
+
+    // 广告设置：insert_ad_mode 0=不开启 1=手动插入 2=智能插入（最多条数由平台按文章长度计算）；
+    // open_keyword_ad 0/1；open_comment_ad 1=展示 2=不展示（0/缺省在编辑器里也按展示显示）
+    set('insert_ad_mode0', options.adAutoInsert === true ? '2' : '0')
+    set('open_keyword_ad0', options.adKeyword === true ? '1' : '0')
+    set('open_comment_ad0', options.adComment === false ? '2' : '1')
 
     set('copyright_type0', original ? '1' : '0')
     set('is_original0', original ? '1' : '0')

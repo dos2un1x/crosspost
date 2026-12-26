@@ -112,6 +112,9 @@ export function wechatDraft(req) {
           original: weixinSettings.original,
           fastReprint: weixinSettings.fastReprint,
           claimSource: weixinSettings.claimSource,
+          adAutoInsert: weixinSettings.adAutoInsert,
+          adKeyword: weixinSettings.adKeyword,
+          adComment: weixinSettings.adComment,
         })
       } catch (error) {
         warning = String((error && error.message) || error)
